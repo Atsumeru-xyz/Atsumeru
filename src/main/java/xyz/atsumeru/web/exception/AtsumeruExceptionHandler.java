@@ -98,6 +98,11 @@ public class AtsumeruExceptionHandler extends ResponseEntityExceptionHandler {
         return new ResponseEntity<>(new AtsumeruException("Share token expired"), HttpStatus.GONE);
     }
 
+    @ExceptionHandler(UploadArchiveException.class)
+    protected ResponseEntity<AtsumeruException> handleUploadArchiveException() {
+        return new ResponseEntity<>(new AtsumeruException("Unable to upload file!"), HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
     @Data
     @AllArgsConstructor
     private static class AtsumeruException {

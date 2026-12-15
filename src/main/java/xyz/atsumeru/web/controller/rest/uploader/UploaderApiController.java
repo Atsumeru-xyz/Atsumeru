@@ -3,6 +3,7 @@ package xyz.atsumeru.web.controller.rest.uploader;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.SneakyThrows;
+import org.apache.commons.io.FilenameUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,7 @@ import xyz.atsumeru.web.archive.CBZPacker;
 import xyz.atsumeru.web.archive.iterator.SevenZipIterator;
 import xyz.atsumeru.web.component.Localization;
 import xyz.atsumeru.web.configuration.FileWatcherConfiguration;
+import xyz.atsumeru.web.exception.UploadArchiveException;
 import xyz.atsumeru.web.helper.RestHelper;
 import xyz.atsumeru.web.manager.Workspace;
 import xyz.atsumeru.web.manager.cache.AtsumeruCache;
@@ -30,8 +32,8 @@ import xyz.atsumeru.web.util.StringUtils;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-
-import static java.util.zip.Deflater.NO_COMPRESSION;
+import java.io.IOException;
+import java.util.zip.Deflater;
 
 @RestController
 @RequestMapping(UploaderApiController.ROOT_ENDPOINT)
@@ -68,18 +70,40 @@ public class UploaderApiController {
 
             FileWatcherConfiguration.destroy();
 
-            String serieFolder = BooksRepository.getBookDetails(hash).getFolder();
-            File outputFile = new File(serieFolder, file.getOriginalFilename());
-            ResponseEntity<AtsumeruMessage> message = writeMultipartFile(file, outputFile, overrideFile);
+            try {
+                File serieFolder = new File(BooksRepository.getBookDetails(hash).getFolder()).getCanonicalFile();
+                String targetFileName = FilenameUtils.getName(file.getOriginalFilename());
 
-            if (repackArchive && ContentDetector.isRepackableArchive(outputFile.toPath())) {
-                return repackArchive(outputFile, EnumUtils.valueOf(CBZPacker.ArchiveType.class, archiveType));
+                if (StringUtils.isEmpty(targetFileName)) {
+                    return RestHelper.createResponseMessage(
+                            Localization.toLocale("error.upload.empty_filename"),
+                            HttpStatus.NOT_ACCEPTABLE.value(),
+                            HttpStatus.OK
+                    );
+                }
+
+                File targetFile = new File(serieFolder, targetFileName).getCanonicalFile();
+                if (!targetFile.getPath().startsWith(serieFolder.getPath() + File.separator)) {
+                    return RestHelper.createResponseMessage(
+                            Localization.toLocale("error.upload.error"),
+                            HttpStatus.BAD_REQUEST.value(),
+                            HttpStatus.OK
+                    );
+                }
+
+                ResponseEntity<AtsumeruMessage> message = writeMultipartFile(file, targetFile, overrideFile);
+
+                if (repackArchive && ContentDetector.isRepackableArchive(targetFile.toPath())) {
+                    return repackArchive(targetFile, EnumUtils.valueOf(CBZPacker.ArchiveType.class, archiveType));
+                }
+
+                AtsumeruCache.evictAll();
+                return message;
+            } catch (IOException | IllegalArgumentException e) {
+                throw new UploadArchiveException();
+            } finally {
+                FileWatcherConfiguration.start();
             }
-
-            AtsumeruCache.evictAll();
-            FileWatcherConfiguration.start();
-
-            return message;
         } else {
             return RestHelper.createResponseMessage(
                     Localization.toLocale("error.upload.empty_file"),
@@ -144,7 +168,7 @@ public class UploaderApiController {
             packer.setOutputDir(outputArchivePath)
                     .setPackVariant(CBZPacker.PackVariant.CONTENT_OF_CURRENT_FOLDER)
                     .setOutputFileNameVariant(CBZPacker.CBZNameVariant.CURRENT_FOLDER_NAME)
-                    .setCompressionLevel(NO_COMPRESSION)
+                    .setCompressionLevel(Deflater.NO_COMPRESSION)
                     .setArchiveType(archiveType);
 
 
