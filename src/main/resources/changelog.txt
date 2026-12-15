@@ -1,3 +1,10 @@
+Version 2.3
+[Core]
+- fix archive upload bugs and add more information messages
+
+[Import]
+- fix ComicInfo.xml parser
+
 Version 2.2
 [Core]
 - fix filtering when using Genre ordinal
