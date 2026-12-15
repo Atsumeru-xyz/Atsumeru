@@ -6,6 +6,7 @@ import org.w3c.dom.NodeList;
 import xyz.atsumeru.web.model.book.BookArchive;
 import xyz.atsumeru.web.util.StringUtils;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.InputStream;
@@ -13,8 +14,13 @@ import java.io.InputStream;
 public class ComicInfo {
 
     public static boolean readComicInfo(BookArchive bookArchive, InputStream comicInfoStream) {
-        DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
         try {
+            DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
+            documentBuilderFactory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            documentBuilderFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            documentBuilderFactory.setXIncludeAware(false);
+            documentBuilderFactory.setExpandEntityReferences(false);
+
             DocumentBuilder documentBuilder = documentBuilderFactory.newDocumentBuilder();
             Document document = documentBuilder.parse(comicInfoStream);
             NodeList root = document.getElementsByTagName("ComicInfo");
